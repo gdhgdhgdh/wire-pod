@@ -13,6 +13,19 @@
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="Thu, 01 Jan 1970 00:00:00 GMT">
+  <style>
+    .claude-help { color: var(--bg-color-alt); }
+    .claude-status { color: var(--fg-color); min-height: 1.2em; }
+    .claude-group { max-width: 34em; margin: 0 auto 1.2em auto; text-align: left; }
+    .claude-group h3 { color: var(--fg-color); margin: 0.6em 0 0.3em 0; }
+    .claude-setting { margin: 0.6em 0; color: var(--text-color); }
+    .claude-setting .claude-help { font-size: 0.9em; margin: 0.15em 0 0 1.8em; }
+    .claude-setting input[type=number], .claude-setting input[type=text], .claude-setting select,
+    .claude-setting input[type=color], .claude-setting input[type=range] { margin-left: 0.5em; vertical-align: middle; }
+    .claude-setting .claude-value { margin-left: 0.5em; color: var(--fg-color); }
+    .claude-setting .claude-default { margin-left: 0.8em; font-size: 0.8em; padding: 0.1em 0.6em; }
+    #claudeActions .claude-group { text-align: center; }
+  </style>
 </head>
 
 <body>
@@ -50,6 +63,8 @@
               class="fa-solid fa-temperature-half" id="icon-temp" name="icon"></i><br />Units</a></div>
         <div class="main-nav-child"><a href="#" onclick="showSection('section-button'); return false;"><i
               class="fa-solid fa-circle-dot" id="icon-button" name="icon"></i><br />Button</a></div>
+        <div class="main-nav-child"><a href="#" onclick="showSection('section-claude'); return false;"><i
+              class="fa-solid fa-sliders" id="icon-claude" name="icon"></i><br />1.6-claude</a></div>
         <div class="main-nav-child"><a href="#" onclick="showSection('section-alexa'); return false;"><i
               class="fa-solid fa-house-signal" id="icon-alexa" name="icon"></i><br />Alexa</a></div>
         <div class="main-nav-child"><a href="#" onclick="showSection('section-location'); return false;"><i
@@ -193,6 +208,8 @@
           <button onclick="sendForm('/api-sdk/cloud_intent?intent=intent_system_charger')">Go
             Home</button>
         </div>
+        <div id="claudeActions"></div>
+        <div id="claudeActionsStatus" class="center claude-status"></div>
         <hr class="small-hr">
         <h3 class="center">Trigger Hey Vector</h3>
         <p class="center">Trigger the "Hey Vector" wakeword remotely</p>
@@ -317,6 +334,17 @@
               onclick="sendForm('/api-sdk/button_alexa')">Alexa<br>
           </label>
         </div>
+        <br>
+        <hr>
+      </div>
+
+      <div id="section-claude" class="toggleable-section" style="display:none;">
+        <h2 class="center">1.6-claude</h2>
+        <hr class="small-hr">
+        <p class="center claude-help">Settings for the 1.6-claude firmware's own features. The robot keeps them
+          in its 1.6-claude.json and changes take effect at once.</p>
+        <div id="claudeConfigBody"></div>
+        <div id="claudeConfigStatus" class="center claude-status"></div>
         <br>
         <hr>
       </div>

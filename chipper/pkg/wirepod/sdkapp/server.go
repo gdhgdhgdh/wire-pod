@@ -47,6 +47,10 @@ func SdkapiHandler(w http.ResponseWriter, r *http.Request) {
 		setBotNameHandler(w, r)
 		return
 	}
+	if r.URL.Path == "/api-sdk/claude_config" {
+		claudeConfigHandler(w, r)
+		return
+	}
 	robotObj, err := getRobot(r.FormValue("serial"))
 	if err != nil {
 		fmt.Fprint(w, "error: "+err.Error())

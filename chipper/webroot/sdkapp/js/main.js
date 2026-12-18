@@ -155,9 +155,225 @@ function clearBotName() {
   postBotName("");
 }
 
+// 1.6-claude firmware settings: the robot describes them, and the controls are built from that.
+async function claudeConfigRequest(key, value) {
+  const status = document.getElementById("claudeConfigStatus");
+  status.textContent = key ? "Saving..." : "Loading...";
+  let url = "/api-sdk/claude_config?serial=" + encodeURIComponent(esn);
+  if (key) {
+    url += "&key=" + encodeURIComponent(key) + "&value=" + encodeURIComponent(JSON.stringify(value));
+  }
+  try {
+    const response = await fetch(url, { method: "POST" });
+    const data = await response.json();
+    if (data.error) {
+      status.textContent = "Unable to " + (key ? "save" : "load") + ": " + data.error;
+      if (key) {
+        loadClaudeConfig(true);  // put the controls back as the robot has them
+      } else {
+        document.getElementById("claudeConfigBody").textContent = "";
+      }
+      return;
+    }
+    renderClaudeConfig(data);
+    status.textContent = key ? "Saved." : "";
+  } catch (error) {
+    console.error("1.6-claude settings:", error);
+    status.textContent = "Unable to reach wire-pod: " + error.message;
+  }
+}
+
+function claudeConfigControl(s) {
+  const save = (v) => claudeConfigRequest(s.key, v);
+  let input;
+  if (s.type === "bool") {
+    input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = s.value === true;
+    input.onchange = () => {
+      if (input.checked && s.confirmOn && !confirm(s.confirmOn)) {
+        input.checked = false;
+        return;
+      }
+      save(input.checked);
+    };
+  } else if (s.type === "choice") {
+    input = document.createElement("select");
+    for (const c of s.choices || []) {
+      const o = document.createElement("option");
+      o.value = o.textContent = c;
+      input.appendChild(o);
+    }
+    input.value = s.value;
+    input.onchange = () => save(input.value);
+  } else if (s.type === "colour") {
+    input = document.createElement("input");
+    input.type = "color";
+    input.value = /^#[0-9a-fA-F]{6}$/.test(s.value) ? s.value : "#808080";
+    input.onchange = () => save(input.value.toUpperCase());
+  } else if ((s.type === "int" || s.type === "float") && s.min !== undefined && s.max !== undefined) {
+    // A slider, with its value beside it; saved when let go.
+    input = document.createElement("span");
+    const range = document.createElement("input");
+    range.type = "range";
+    range.min = s.min;
+    range.max = s.max;
+    range.step = s.type === "int" ? "1" : String(Math.min(0.01, (s.max - s.min) / 100));
+    range.value = s.value;
+    const shown = document.createElement("span");
+    shown.className = "claude-value";
+    shown.textContent = s.value;
+    range.oninput = () => { shown.textContent = range.value; };
+    range.onchange = () => save(Number(range.value));
+    input.appendChild(range);
+    input.appendChild(shown);
+  } else if (s.type === "int" || s.type === "float") {
+    input = document.createElement("input");
+    input.type = "number";
+    input.step = s.type === "int" ? "1" : "any";
+    input.value = s.value;
+    input.onchange = () => save(Number(input.value));
+  } else {
+    input = document.createElement("input");
+    input.type = "text";
+    input.value = s.value;
+    input.onchange = () => save(input.value);
+  }
+  return input;
+}
+
+function renderClaudeConfig(data) {
+  const body = document.getElementById("claudeConfigBody");
+  body.textContent = "";
+  const groups = new Map();
+  for (const s of data.settings || []) {
+    if (!groups.has(s.group)) {
+      const g = document.createElement("div");
+      g.className = "claude-group";
+      const h = document.createElement("h3");
+      h.textContent = s.group;
+      g.appendChild(h);
+      body.appendChild(g);
+      groups.set(s.group, g);
+    }
+    const row = document.createElement("div");
+    row.className = "claude-setting";
+    const label = document.createElement("label");
+    const input = claudeConfigControl(s);
+    if (s.type === "bool") {
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(" " + s.title));
+    } else {
+      label.appendChild(document.createTextNode(s.title));
+      label.appendChild(input);
+    }
+    row.appendChild(label);
+    if (s.set) {
+      const reset = document.createElement("button");
+      reset.className = "claude-default";
+      reset.textContent = "Default";
+      reset.title = "Back to the default (" + JSON.stringify(s.default) + ")";
+      reset.onclick = () => claudeConfigRequest(s.key, null);
+      row.appendChild(reset);
+    }
+    if (s.help) {
+      const help = document.createElement("div");
+      help.className = "claude-help";
+      help.textContent = s.help;
+      row.appendChild(help);
+    }
+    if (s.key === "voice.pitch" || s.key === "voice.rate") {
+      const test = document.createElement("button");
+      test.className = "claude-default";
+      test.textContent = "Test";
+      test.title = "Hear the voice with these settings";
+      test.onclick = () => testClaudeVoice(test);
+      label.appendChild(test);
+    }
+    groups.get(s.group).appendChild(row);
+  }
+  if (!body.firstChild) {
+    body.textContent = "This robot's firmware has no settings to show.";
+  }
+}
+
+// The Test button by the voice sliders: take control (the SDK can only speak with it), say a line,
+// give control back. The robot picks up a new pitch or speed within 2 s of it being set.
+async function testClaudeVoice(button) {
+  const base = "/api-sdk/";
+  const q = "?serial=" + esn;
+  const line = "Hello there! I am a Vector robot and my voice sounds like this.";
+  button.disabled = true;
+  try {
+    await fetch(base + "assume_behavior_control" + q + "&priority=high", { method: "POST" });
+    await new Promise((r) => setTimeout(r, 1500));
+    await fetch(base + "say_text" + q + "&text=" + encodeURIComponent(line), { method: "POST" });
+  } finally {
+    await fetch(base + "release_behavior_control" + q, { method: "POST" });
+    button.disabled = false;
+  }
+}
+
+// The robot's own actions (e.g. "Call a Triangle gathering"), on the Actions page.
+async function loadClaudeActions() {
+  const box = document.getElementById("claudeActions");
+  const status = document.getElementById("claudeActionsStatus");
+  box.textContent = "";
+  status.textContent = "";
+  try {
+    const response = await fetch("/api-sdk/claude_config?serial=" + encodeURIComponent(esn), { method: "POST" });
+    const data = await response.json();
+    if (data.error || !(data.actions || []).length) {
+      return;  // older firmware: nothing to add
+    }
+    const groups = new Map();
+    for (const a of data.actions) {
+      if (!groups.has(a.group)) {
+        const g = document.createElement("div");
+        g.className = "claude-group";
+        const h = document.createElement("h3");
+        h.textContent = a.group;
+        g.appendChild(h);
+        box.appendChild(g);
+        groups.set(a.group, g);
+      }
+      const b = document.createElement("button");
+      b.textContent = a.title;
+      b.title = a.help || "";
+      b.onclick = () => runClaudeAction(a.key);
+      groups.get(a.group).appendChild(b);
+    }
+  } catch (error) {
+    console.error("1.6-claude actions:", error);
+  }
+}
+
+async function runClaudeAction(key) {
+  const status = document.getElementById("claudeActionsStatus");
+  status.textContent = "Asking...";
+  try {
+    const response = await fetch("/api-sdk/claude_config?serial=" + encodeURIComponent(esn) +
+      "&action=" + encodeURIComponent(key), { method: "POST" });
+    const data = await response.json();
+    status.textContent = data.error ? "Unable to: " + data.error : data.done;
+  } catch (error) {
+    status.textContent = "Unable to reach wire-pod: " + error.message;
+  }
+}
+
+function loadClaudeConfig(keepStatus) {
+  const status = document.getElementById("claudeConfigStatus");
+  const before = status.textContent;
+  claudeConfigRequest("", null).then(() => {
+    if (keepStatus) status.textContent = before;
+  });
+}
+
 const sectionHooks = {
   "section-stim": { enter: startStim, leave: stopStim },
   "section-name": { enter: loadBotName },
+  "section-claude": { enter: () => loadClaudeConfig(false) },
+  "section-actions": { enter: loadClaudeActions },
 };
 
 let currentSection = null;
